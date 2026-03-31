@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IBM 704 — eval (McCarthy, 1960)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap');
+
+  :root {
+    --bg: #0a0c10;
+    --panel: #12151c;
+    --border: #1e2530;
+    --dim: #3a4250;
+    --text: #c8cdd5;
+    --bright: #e8ecf2;
+    --accent: #4fc3f7;
+    --accent-dim: #1a3a4a;
+    --read: #ffd54f;
+    --read-dim: #3d3520;
+    --write: #66bb6a;
+    --write-dim: #1e3520;
+    --error: #ef5350;
+    --nil: #5c6370;
+    --lambda: #ce93d8;
+    --label: #ffab91;
+    --cell-w: 120;
+    --cell-h: 44;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    overflow: hidden;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    grid-template-columns: 320px 1fr 240px;
+    gap: 1px;
+    background: var(--border);
+  }
+
+  /* ═══ HEADER ═══ */
+  header {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 300;
+    font-size: 15px;
+    color: var(--bright);
+    letter-spacing: 0.5px;
+  }
+  header h1 span { color: var(--accent); font-weight: 600; }
+  header .legend {
+    display: flex; gap: 16px; margin-left: auto; font-size: 11px; color: var(--dim);
+  }
+  header .legend i {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    margin-right: 4px; vertical-align: middle;
+  }
+  header .legend .l-read i { background: var(--read); }
+  header .legend .l-write i { background: var(--write); }
+  header .legend .l-active i { background: var(--accent); }
+
+  /* ═══ LEFT PANEL ═══ */
+  .left {
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .section-title {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--dim);
+    padding: 12px 16px 6px;
+  }
+
+  /* Input */
+  .input-area { padding: 8px 16px; }
+  #expr-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--bright);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 3px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  #expr-input:focus { border-color: var(--accent); }
+
+  /* Buttons */
+  .controls {
+    padding: 8px 16px;
+    display: flex;
+    gap: 8px;
+  }
+  .controls button {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    padding: 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .controls button:hover {
+    border-color: var(--accent);
+    color: var(--bright);
+  }
+  .controls button.primary {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* Examples */
+  .examples {
+    padding: 4px 16px 12px;
+  }
+  .examples select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 6px 8px;
+    border-radius: 3px;
+    outline: none;
+  }
+
+  /* Eval state */
+  .eval-state {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 16px 16px;
+  }
+  .state-block {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 160px;
+    overflow-y: auto;
+  }
+  .state-block.result {
+    border-color: var(--write);
+    color: var(--write);
+  }
+  .state-block.error {
+    border-color: var(--error);
+    color: var(--error);
+  }
+
+  /* Step log */
+  .step-log {
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .step-log .step {
+    padding: 3px 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .step-log .step.current { color: var(--accent); }
+  .step-log .step .op { color: var(--read); }
+
+  /* ═══ CANVAS AREA ═══ */
+  .canvas-area {
+    background: var(--bg);
+    position: relative;
+    overflow: auto;
+  }
+  canvas {
+    display: block;
+  }
+
+  /* ═══ FOOTER ═══ */
+  footer {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    padding: 8px 20px;
+    font-size: 10px;
+    color: var(--dim);
+    display: flex;
+    gap: 24px;
+    border-top: 1px solid var(--border);
+  }
+  footer span.val { color: var(--text); }
+
+  /* ═══ PILE (push-down list) ═══ */
+  .stack-panel {
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .stack-frames {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column-reverse; /* le sommet de la pile en haut */
+    gap: 4px;
+  }
+  .stack-frame {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.4;
+    transition: all 0.2s;
+  }
+  .stack-frame.active {
+    border-color: var(--accent);
+    background: rgba(79,195,247,0.06);
+  }
+  .stack-frame.returning {
+    border-color: var(--write);
+    background: rgba(102,187,106,0.06);
+  }
+  .stack-frame .frame-op {
+    color: var(--read);
+    font-weight: 500;
+  }
+  .stack-frame .frame-waiting {
+    color: var(--dim);
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  .stack-frame .frame-result {
+    color: var(--write);
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  .stack-empty {
+    color: var(--dim);
+    font-size: 11px;
+    text-align: center;
+    padding: 20px 8px;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span>IBM 704</span> &mdash; eval (McCarthy, 1960)</h1>
+  <div class="legend">
+    <span class="l-read"><i></i> lecture</span>
+    <span class="l-write"><i></i> creation</span>
+    <span class="l-active"><i></i> actif</span>
+  </div>
+</header>
+
+<div class="left">
+  <div class="section-title">Expression</div>
+  <div class="input-area">
+    <input id="expr-input" type="text" value="(CAR (QUOTE (a b c)))" spellcheck="false" autocomplete="off">
+  </div>
+  <div class="examples">
+    <select id="examples" onchange="loadExample(this.value)">
+      <option value="">-- exemples --</option>
+      <option value="(QUOTE hello)">QUOTE</option>
+      <option value="(ATOM (QUOTE hello))">ATOM</option>
+      <option value="(EQ (QUOTE a) (QUOTE a))">EQ</option>
+      <option value="(CAR (QUOTE (a b c)))">CAR</option>
+      <option value="(CDR (QUOTE (a b c)))">CDR</option>
+      <option value="(CONS (QUOTE a) (QUOTE (b c)))">CONS</option>
+      <option value="(COND ((EQ (QUOTE a) (QUOTE b)) (QUOTE non)) ((QUOTE T) (QUOTE oui)))">COND</option>
+      <option value="((LAMBDA (x) (CAR x)) (QUOTE (a b c)))">LAMBDA</option>
+      <option value="((LAMBDA (x y) (CONS x y)) (QUOTE a) (QUOTE (b)))">LAMBDA 2 args</option>
+      <option value="((LABEL append (LAMBDA (x y) (COND ((ATOM x) y) ((QUOTE T) (CONS (CAR x) (append (CDR x) y)))))) (QUOTE (a b)) (QUOTE (c d)))">LABEL (append)</option>
+    </select>
+  </div>
+  <div class="controls">
+    <button class="primary" onclick="doStep()">Pas</button>
+    <button onclick="doRun()">Tout</button>
+    <button onclick="doReset()">Reset</button>
+  </div>
+
+  <div class="section-title">Evaluation</div>
+  <div class="eval-state">
+    <div id="current-expr" class="state-block"></div>
+
+    <div class="section-title" style="padding-left:0; padding-top:14px;">Environnement</div>
+    <div id="current-env" class="state-block"></div>
+
+    <div class="section-title" style="padding-left:0; padding-top:14px;">Resultat</div>
+    <div id="result" class="state-block"></div>
+
+    <div class="section-title" style="padding-left:0; padding-top:14px;">Etapes</div>
+    <div id="step-log" class="state-block step-log"></div>
+  </div>
+</div>
+
+<div class="canvas-area">
+  <canvas id="mem-canvas"></canvas>
+</div>
+
+<div class="stack-panel">
+  <div class="section-title">Push-Down List</div>
+  <div id="stack-frames" class="stack-frames">
+    <div class="stack-empty">pile vide</div>
+  </div>
+</div>
+
+<footer>
+  <span>Cellules: <span class="val" id="cell-count">0</span></span>
+  <span>Etape: <span class="val" id="step-count">0</span></span>
+  <span>5 operations: atom, eq, car, cdr, cons</span>
+  <span>4 formes: QUOTE, COND, LAMBDA, LABEL</span>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// IBM 704 MEMORY SIMULATION
+// ═══════════════════════════════════════════════════════════════
+
+// Memory: array of cons cells
+const MEM = [];
+let highlights = {}; // cellIndex -> 'read' | 'write' | 'active'
+
+function makeCons(a, d) {
+  const idx = MEM.length;
+  MEM.push({ car: a, cdr: d, id: idx });
+  highlights[idx] = 'write';
+  return { type: 'ref', idx };
+}
+
+function isRef(x) { return x && typeof x === 'object' && x.type === 'ref'; }
+function isAtom(x) { return typeof x === 'string'; }
+function isNil(x) { return x === null; }
+function isPair(x) { return isRef(x); }
+
+function getCar(x) {
+  if (!isRef(x)) throw new Error('CAR sur atome: ' + stringify(x));
+  highlights[x.idx] = 'read';
+  return MEM[x.idx].car;
+}
+
+function getCdr(x) {
+  if (!isRef(x)) throw new Error('CDR sur atome: ' + stringify(x));
+  highlights[x.idx] = 'read';
+  return MEM[x.idx].cdr;
+}
+
+function isEq(a, b) {
+  if (isNil(a) && isNil(b)) return true;
+  if (isAtom(a) && isAtom(b)) return a === b;
+  if (isRef(a) && isRef(b)) return a.idx === b.idx;
+  return false;
+}
+
+function atomP(x) { return !isRef(x); }
+
+// ═══ PARSER ═══
+
+function parse(str) {
+  str = str.trim();
+  let pos = 0;
+
+  function skipWs() { while (pos < str.length && /\s/.test(str[pos])) pos++; }
+
+  function readExpr() {
+    skipWs();
+    if (pos >= str.length) throw new Error('fin inattendue');
+    if (str[pos] === '(') {
+      pos++; // skip (
+      const elems = [];
+      while (true) {
+        skipWs();
+        if (pos >= str.length) throw new Error(') manquante');
+        if (str[pos] === ')') { pos++; break; }
+        elems.push(readExpr());
+      }
+      return listToMem(elems);
+    } else {
+      let tok = '';
+      while (pos < str.length && !/[\s()]/.test(str[pos])) tok += str[pos++];
+      return tok; // atom
+    }
+  }
+
+  function listToMem(arr) {
+    let result = null; // NIL
+    for (let i = arr.length - 1; i >= 0; i--) {
+      result = makeCons(arr[i], result);
+    }
+    return result;
+  }
+
+  const result = readExpr();
+  return result;
+}
+
+// ═══ STRINGIFY ═══
+
+function stringify(x, depth) {
+  depth = depth || 0;
+  if (depth > 30) return '...';
+  if (isNil(x)) return '()';
+  if (isAtom(x)) return x;
+  if (isRef(x)) {
+    // Check if it's a proper list
+    const elems = [];
+    let cur = x;
+    let safety = 50;
+    while (isRef(cur) && safety-- > 0) {
+      elems.push(stringify(getCar(cur), depth + 1));
+      cur = getCdr(cur);
+    }
+    if (isNil(cur)) return '(' + elems.join(' ') + ')';
+    return '(' + elems.join(' ') + ' . ' + stringify(cur, depth + 1) + ')';
+  }
+  return String(x);
+}
+
+function stringifyClean(x, depth) {
+  // Like stringify but don't trigger highlights
+  depth = depth || 0;
+  if (depth > 30) return '...';
+  if (isNil(x)) return '()';
+  if (isAtom(x)) return x;
+  if (isRef(x)) {
+    const elems = [];
+    let cur = x;
+    let safety = 50;
+    while (isRef(cur) && safety-- > 0) {
+      elems.push(stringifyClean(MEM[cur.idx].car, depth + 1));
+      cur = MEM[cur.idx].cdr;
+    }
+    if (isNil(cur)) return '(' + elems.join(' ') + ')';
+    return '(' + elems.join(' ') + ' . ' + stringifyClean(cur, depth + 1) + ')';
+  }
+  return String(x);
+}
+
+// ═══ EVAL (McCarthy 1960) — step-by-step ═══
+
+let evalSteps = [];
+let evalStepIdx = 0;
+let evalResult = null;
+let evalError = null;
+let evalDepth = 0;
+let evalStack = [];  // la push-down list de McCarthy
+
+function pushFrame(op, detail, waiting) {
+  evalStack.push({ op, detail, waiting, result: null });
+}
+function popFrame(result) {
+  if (evalStack.length > 0) {
+    const frame = evalStack[evalStack.length - 1];
+    frame.result = result;
+  }
+  return evalStack.pop();
+}
+function topFrame() {
+  return evalStack.length > 0 ? evalStack[evalStack.length - 1] : null;
+}
+function updateWaiting(waiting) {
+  if (evalStack.length > 0) evalStack[evalStack.length - 1].waiting = waiting;
+}
+
+function evalMC(expr, env) {
+  evalDepth++;
+  let result;
+  const exprStr = atomP(expr) ? String(expr) : stringifyClean(expr);
+
+  if (atomP(expr)) {
+    pushFrame('chercher', expr, 'nom dans env');
+    result = assocEnv(expr, env);
+    popFrame(result);
+    addStep('chercher', expr, env, result);
+    evalDepth--;
+    return result;
+  }
+
+  const head = getCar(expr);
+  addStep('eval', expr, env);
+
+  if (atomP(head)) {
+    if (isEq(head, 'QUOTE')) {
+      pushFrame('QUOTE', exprStr, 'retourne arg tel quel');
+      result = getCar(getCdr(expr));
+      popFrame(result);
+      addStep('QUOTE', getCdr(expr), env, result);
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'ATOM')) {
+      pushFrame('ATOM', exprStr, 'evalue arg');
+      addStep('ATOM', getCar(getCdr(expr)), env);
+      result = atomP(evalMC(getCar(getCdr(expr)), env));
+      popFrame(result);
+      addStep('→', result ? 'T' : 'F', env, result);
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'EQ')) {
+      pushFrame('EQ', exprStr, 'attend arg1');
+      addStep('EQ', expr, env);
+      const a = evalMC(getCar(getCdr(expr)), env);
+      const as = isAtom(a) ? a : stringifyClean(a);
+      updateWaiting('arg1=' + as + ', attend arg2');
+      addStep('EQ', 'arg1 = ' + as, env);
+      const b = evalMC(getCar(getCdr(getCdr(expr))), env);
+      const bs = isAtom(b) ? b : stringifyClean(b);
+      updateWaiting('compare ' + as + ' et ' + bs);
+      addStep('EQ', 'arg2 = ' + bs, env);
+      result = isEq(a, b) ? 'T' : null;
+      popFrame(result);
+      addStep('eq', as + ' et ' + bs + (result ? ' → même' : ' → différent'), env, result ? 'T' : '()');
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'CAR')) {
+      pushFrame('CAR', exprStr, 'evalue arg');
+      addStep('CAR', getCar(getCdr(expr)), env);
+      const val = evalMC(getCar(getCdr(expr)), env);
+      result = getCar(val);
+      popFrame(result);
+      addStep('→', isAtom(result) ? result : stringifyClean(result), env, result);
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'CDR')) {
+      pushFrame('CDR', exprStr, 'evalue arg');
+      addStep('CDR', getCar(getCdr(expr)), env);
+      const val = evalMC(getCar(getCdr(expr)), env);
+      result = getCdr(val);
+      popFrame(result);
+      addStep('→', isNil(result) ? '()' : stringifyClean(result), env, result);
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'CONS')) {
+      pushFrame('CONS', exprStr, 'attend 2 args');
+      addStep('CONS', expr, env);
+      const a = evalMC(getCar(getCdr(expr)), env);
+      updateWaiting('arg1 pret, attend arg2');
+      const d = evalMC(getCar(getCdr(getCdr(expr))), env);
+      result = makeCons(a, d);
+      popFrame(result);
+      addStep('→', stringifyClean(result), env, result);
+      evalDepth--;
+      return result;
+    }
+    if (isEq(head, 'COND')) {
+      pushFrame('COND', exprStr, 'teste clauses');
+      addStep('COND', getCdr(expr), env);
+      result = evcon(getCdr(expr), env);
+      popFrame(result);
+      evalDepth--;
+      return result;
+    }
+    // Named function — look up and retry
+    pushFrame('lookup', String(head), 'cherche fn');
+    addStep('lookup-fn', head, env);
+    const fn = assocEnv(head, env);
+    popFrame(fn);
+    result = evalMC(makeCons(fn, getCdr(expr)), env);
+    evalDepth--;
+    return result;
+  }
+
+  // LABEL
+  if (isRef(head) && isEq(getCar(head), 'LABEL')) {
+    const name = getCar(getCdr(head));
+    const fn = getCar(getCdr(getCdr(head)));
+    pushFrame('LABEL', stringifyClean(name), 'lie nom + evalue corps');
+    addStep('LABEL', name, env);
+    const newEnv = makeCons(makeCons(name, head), env);
+    result = evalMC(makeCons(fn, getCdr(expr)), newEnv);
+    popFrame(result);
+    evalDepth--;
+    return result;
+  }
+
+  // LAMBDA
+  if (isRef(head) && isEq(getCar(head), 'LAMBDA')) {
+    const params = getCar(getCdr(head));
+    const body = getCar(getCdr(getCdr(head)));
+    pushFrame('LAMBDA', stringifyClean(params), 'evalue args + corps');
+    addStep('LAMBDA', params, env);
+    const args = evlis(getCdr(expr), env);
+    updateWaiting('args prets, evalue corps');
+    const newEnv = pairlis(params, args, env);
+    result = evalMC(body, newEnv);
+    popFrame(result);
+    addStep('→', isAtom(result) ? result : (isNil(result) ? '()' : stringifyClean(result)), env, result);
+    evalDepth--;
+    return result;
+  }
+
+  throw new Error('forme inconnue: ' + stringifyClean(head));
+}
+
+function assocEnv(name, env) {
+  if (isNil(env)) throw new Error('inconnu: ' + name);
+  const pair = getCar(env);
+  if (isEq(getCar(pair), name)) return getCdr(pair);
+  return assocEnv(name, getCdr(env));
+}
+
+function evcon(clauses, env) {
+  const clause = getCar(clauses);
+  const test = evalMC(getCar(clause), env);
+  if (test && test !== null) {
+    return evalMC(getCar(getCdr(clause)), env);
+  }
+  return evcon(getCdr(clauses), env);
+}
+
+function evlis(args, env) {
+  if (isNil(args)) return null;
+  const val = evalMC(getCar(args), env);
+  return makeCons(val, evlis(getCdr(args), env));
+}
+
+function pairlis(params, args, env) {
+  if (isNil(params)) return env;
+  return makeCons(
+    makeCons(getCar(params), getCar(args)),
+    pairlis(getCdr(params), getCdr(args), env)
+  );
+}
+
+function addStep(op, detail, env, result) {
+  const detailStr = (isAtom(detail) || isNil(detail)) ? String(detail || '()') :
+                    (typeof detail === 'string') ? detail : stringifyClean(detail);
+  const resultStr = (result === undefined) ? null :
+                    (result === true) ? 'T' :
+                    (result === false || isNil(result)) ? '()' :
+                    isAtom(result) ? result :
+                    (typeof result === 'string') ? result : stringifyClean(result);
+  evalSteps.push({
+    op,
+    detail: detailStr,
+    result: resultStr,
+    depth: evalDepth,
+    env: stringifyClean(env),
+    cellCount: MEM.length,
+    highlights: { ...highlights },
+    stack: evalStack.map(f => ({ ...f }))  // snapshot de la pile
+  });
+}
+
+// ═══ RENDU PILE ═══
+
+function renderStack(stack) {
+  const container = document.getElementById('stack-frames');
+  if (!stack || stack.length === 0) {
+    container.innerHTML = '<div class="stack-empty">pile vide</div>';
+    return;
+  }
+  container.innerHTML = '';
+  // Afficher du sommet (dernier) au fond (premier)
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const f = stack[i];
+    const div = document.createElement('div');
+    const isTop = (i === stack.length - 1);
+    div.className = 'stack-frame' + (f.result !== null ? ' returning' : (isTop ? ' active' : ''));
+    let html = `<div class="frame-op">${escHtml(f.op)}</div>`;
+    html += `<div class="frame-waiting">${escHtml(f.waiting || '')}</div>`;
+    if (f.result !== null) {
+      const rs = isAtom(f.result) ? f.result :
+                 (f.result === true) ? 'T' :
+                 (f.result === false || isNil(f.result)) ? '()' :
+                 (typeof f.result === 'string') ? f.result : stringifyClean(f.result);
+      html += `<div class="frame-result">→ ${escHtml(String(rs))}</div>`;
+    }
+    div.innerHTML = html;
+    container.appendChild(div);
+  }
+}
+
+// ═══ UI ═══
+
+const canvas = document.getElementById('mem-canvas');
+const ctx = canvas.getContext('2d');
+
+function loadExample(val) {
+  if (val) {
+    document.getElementById('expr-input').value = val;
+    doReset();
+  }
+}
+
+function doReset() {
+  MEM.length = 0;
+  highlights = {};
+  evalSteps = [];
+  evalStepIdx = 0;
+  evalDepth = 0;
+  evalStack = [];
+  evalResult = null;
+  evalError = null;
+  document.getElementById('current-expr').textContent = '';
+  document.getElementById('current-expr').className = 'state-block';
+  document.getElementById('current-env').textContent = '()';
+  renderStack([]);
+  document.getElementById('result').textContent = '';
+  document.getElementById('result').className = 'state-block';
+  document.getElementById('step-log').innerHTML = '';
+  document.getElementById('step-count').textContent = '0';
+  document.getElementById('cell-count').textContent = '0';
+  drawMemory();
+}
+
+function initEval() {
+  doReset();
+  const input = document.getElementById('expr-input').value.trim();
+  if (!input) return false;
+  try {
+    const expr = parse(input);
+    // Now run the full eval, collecting steps
+    highlights = {};
+    evalSteps = [];
+    try {
+      evalResult = evalMC(expr, null);
+      evalError = null;
+    } catch (e) {
+      evalError = e.message;
+      evalResult = null;
+    }
+    evalStepIdx = 0;
+    return true;
+  } catch (e) {
+    document.getElementById('result').textContent = 'Erreur: ' + e.message;
+    document.getElementById('result').className = 'state-block error';
+    return false;
+  }
+}
+
+function doStep() {
+  if (evalSteps.length === 0) {
+    if (!initEval()) return;
+  }
+  if (evalStepIdx < evalSteps.length) {
+    const step = evalSteps[evalStepIdx];
+    highlights = step.highlights;
+    evalStepIdx++;
+
+    document.getElementById('step-count').textContent = evalStepIdx;
+    document.getElementById('cell-count').textContent = step.cellCount;
+
+    // Update current expression
+    document.getElementById('current-expr').textContent = step.op + '  ' + step.detail;
+
+    // Update env
+    document.getElementById('current-env').textContent = step.env || '()';
+
+    // Update step log
+    const log = document.getElementById('step-log');
+    const div = document.createElement('div');
+    div.className = 'step current';
+    const indent = '\u00A0\u00A0'.repeat(Math.max(0, (step.depth || 1) - 1));
+    const resultPart = step.result ? ` <span style="color:#66bb6a">→ ${escHtml(String(step.result))}</span>` : '';
+    div.innerHTML = `${indent}<span class="op">${step.op}</span> ${escHtml(step.detail)}${resultPart}`;
+    // Remove current from previous
+    const prev = log.querySelector('.current');
+    if (prev) prev.className = 'step';
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+
+    drawMemory();
+    renderStack(step.stack);
+  }
+
+  if (evalStepIdx >= evalSteps.length) {
+    // Show result
+    if (evalError) {
+      document.getElementById('result').textContent = 'Erreur: ' + evalError;
+      document.getElementById('result').className = 'state-block error';
+    } else {
+      const r = (evalResult === true) ? 'T' :
+                (evalResult === false || isNil(evalResult)) ? '()' :
+                stringifyClean(evalResult);
+      document.getElementById('result').textContent = r;
+      document.getElementById('result').className = 'state-block result';
+    }
+  }
+}
+
+function doRun() {
+  if (evalSteps.length === 0) {
+    if (!initEval()) return;
+  }
+  // Jump to end
+  evalStepIdx = evalSteps.length;
+  if (evalSteps.length > 0) {
+    const last = evalSteps[evalSteps.length - 1];
+    highlights = last.highlights;
+    document.getElementById('step-count').textContent = evalStepIdx;
+    document.getElementById('cell-count').textContent = last.cellCount;
+    document.getElementById('current-expr').textContent = last.op + '  ' + last.detail;
+    document.getElementById('current-env').textContent = last.env || '()';
+  }
+
+  // Show all steps
+  const log = document.getElementById('step-log');
+  log.innerHTML = '';
+  evalSteps.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'step' + (i === evalSteps.length - 1 ? ' current' : '');
+    const indent = '\u00A0\u00A0'.repeat(Math.max(0, (s.depth || 1) - 1));
+    const resultPart = s.result ? ` <span style="color:#66bb6a">→ ${escHtml(String(s.result))}</span>` : '';
+    div.innerHTML = `${indent}<span class="op">${s.op}</span> ${escHtml(s.detail)}${resultPart}`;
+    log.appendChild(div);
+  });
+  log.scrollTop = log.scrollHeight;
+
+  // Show result
+  if (evalError) {
+    document.getElementById('result').textContent = 'Erreur: ' + evalError;
+    document.getElementById('result').className = 'state-block error';
+  } else {
+    const r = (evalResult === true) ? 'T' :
+              (evalResult === false || isNil(evalResult)) ? '()' :
+              stringifyClean(evalResult);
+    document.getElementById('result').textContent = r;
+    document.getElementById('result').className = 'state-block result';
+  }
+
+  drawMemory();
+  // Pile finale — vide après évaluation complète
+  renderStack(evalSteps.length > 0 ? evalSteps[evalSteps.length - 1].stack : []);
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ═══ MEMORY VISUALIZATION ═══
+
+const CW = 120, CH = 44, PAD = 16, COLS = 6;
+
+function drawMemory() {
+  const cols = Math.max(1, Math.floor((canvas.parentElement.clientWidth - PAD * 2) / (CW + PAD)));
+  const rows = Math.ceil(MEM.length / cols) || 1;
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = (cols * (CW + PAD) + PAD) * dpr;
+  canvas.height = Math.max(rows * (CH + PAD * 2) + PAD * 2, canvas.parentElement.clientHeight) * dpr;
+  canvas.style.width = canvas.width / dpr + 'px';
+  canvas.style.height = canvas.height / dpr + 'px';
+  ctx.scale(dpr, dpr);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Position visuelle : les cellules récentes à GAUCHE, les anciennes à DROITE.
+  // La structure se lit de gauche à droite (QUOTE → contenu → éléments).
+  function cellPos(i) {
+    const vi = (MEM.length - 1) - i;  // inverser l'index visuel
+    const col = vi % cols;
+    const row = Math.floor(vi / cols);
+    return { x: PAD + col * (CW + PAD), y: PAD + row * (CH + PAD * 2) };
+  }
+
+  // Draw cells
+  MEM.forEach((cell, i) => {
+    const { x, y } = cellPos(i);
+    const hl = highlights[i];
+    drawCell(x, y, cell, i, hl);
+  });
+
+  // Draw arrows (CDR and CAR refs)
+  ctx.lineWidth = 1;
+  MEM.forEach((cell, i) => {
+    const { x, y } = cellPos(i);
+
+    // CAR arrow
+    if (isRef(cell.car)) {
+      drawArrow(x + CW/4, y + CH, cell.car.idx, cols, 'car');
+    }
+    // CDR arrow
+    if (isRef(cell.cdr)) {
+      drawArrow(x + CW*3/4, y + CH, cell.cdr.idx, cols, 'cdr');
+    }
+  });
+}
+
+function drawCell(x, y, cell, idx, hl) {
+  // Background
+  let bg = '#181c24';
+  let border = '#2a3040';
+  if (hl === 'read') { bg = 'rgba(255,213,79,0.08)'; border = '#ffd54f'; }
+  else if (hl === 'write') { bg = 'rgba(102,187,106,0.08)'; border = '#66bb6a'; }
+  else if (hl === 'active') { bg = 'rgba(79,195,247,0.08)'; border = '#4fc3f7'; }
+
+  // Cell box
+  ctx.fillStyle = bg;
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, CW, CH, 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Divider
+  ctx.beginPath();
+  ctx.moveTo(x + CW/2, y);
+  ctx.lineTo(x + CW/2, y + CH);
+  ctx.strokeStyle = border;
+  ctx.stroke();
+
+  // Index label
+  ctx.fillStyle = '#3a4250';
+  ctx.font = '9px IBM Plex Mono';
+  ctx.textAlign = 'right';
+  ctx.fillText('#' + idx, x + CW - 4, y - 3);
+
+  // CAR content
+  ctx.textAlign = 'center';
+  ctx.font = '11px IBM Plex Mono';
+  const carStr = cellContentStr(cell.car);
+  ctx.fillStyle = isRef(cell.car) ? '#4fc3f7' : (isNil(cell.car) ? '#5c6370' : '#c8cdd5');
+  ctx.fillText(carStr, x + CW/4, y + CH/2 + 4, CW/2 - 8);
+
+  // CDR content
+  const cdrStr = cellContentStr(cell.cdr);
+  ctx.fillStyle = isRef(cell.cdr) ? '#4fc3f7' : (isNil(cell.cdr) ? '#5c6370' : '#c8cdd5');
+  ctx.fillText(cdrStr, x + CW*3/4, y + CH/2 + 4, CW/2 - 8);
+
+  // Labels
+  ctx.fillStyle = '#2a3040';
+  ctx.font = '8px IBM Plex Sans';
+  ctx.fillText('CAR', x + CW/4, y + CH - 4);
+  ctx.fillText('CDR', x + CW*3/4, y + CH - 4);
+}
+
+function cellContentStr(val) {
+  if (isNil(val)) return 'NIL';
+  if (isAtom(val)) return val.length > 7 ? val.slice(0, 6) + '~' : val;
+  if (isRef(val)) return '\u2192' + val.idx;
+  if (val === true) return 'T';
+  if (val === false) return 'F';
+  return String(val);
+}
+
+function drawArrow(fromX, fromY, toIdx, cols, type) {
+  // Le pointeur désigne LA CELLULE ENTIÈRE — pas son CAR ni son CDR.
+  // Toutes les flèches arrivent au centre-haut de la cellule cible.
+  const vi = (MEM.length - 1) - toIdx;  // même inversion que cellPos
+  const toCol = vi % cols;
+  const toRow = Math.floor(vi / cols);
+  const toX = PAD + toCol * (CW + PAD) + CW/2;
+  const toY = PAD + toRow * (CH + PAD * 2);
+
+  // Couleur selon l'ORIGINE (d'où part la flèche), pas la destination
+  ctx.strokeStyle = type === 'car' ? 'rgba(79,195,247,0.25)' : 'rgba(206,147,216,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(fromX, fromY);
+
+  // Simple curved arrow
+  const midY = (fromY + toY) / 2 + 15;
+  ctx.quadraticCurveTo(fromX, midY, toX, toY);
+  ctx.stroke();
+
+  // Arrowhead
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.beginPath();
+  ctx.moveTo(toX, toY);
+  ctx.lineTo(toX - 3, toY - 6);
+  ctx.lineTo(toX + 3, toY - 6);
+  ctx.fill();
+}
+
+// ═══ INIT ═══
+
+function handleResize() {
+  drawMemory();
+}
+
+window.addEventListener('resize', handleResize);
+
+document.getElementById('expr-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    if (e.shiftKey) doRun();
+    else doStep();
+  }
+});
+
+// roundRect polyfill
+if (!ctx.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+    this.moveTo(x + r, y);
+    this.lineTo(x + w - r, y);
+    this.arcTo(x + w, y, x + w, y + r, r);
+    this.lineTo(x + w, y + h - r);
+    this.arcTo(x + w, y + h, x + w - r, y + h, r);
+    this.lineTo(x + r, y + h);
+    this.arcTo(x, y + h, x, y + h - r, r);
+    this.lineTo(x, y + r);
+    this.arcTo(x, y, x + r, y, r);
+  };
+}
+
+doReset();
+</script>
+</body>
+</html>
